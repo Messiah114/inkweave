@@ -177,10 +177,11 @@ def _make_text_font(chars):
     return font
 
 
-def _draw_text_layer(doc, boxes, text_font_name=None):
+def _draw_text_layer(doc, boxes, text_font_name=None, uniform_size=False):
     """Draw an invisible text layer so the PDF can be searched and copied."""
+    page_size = max((b.h for b in boxes), default=10.0)
     for box in boxes:
-        size = max(1.0, box.h)
+        size = max(1.0, page_size if uniform_size else box.h)
         text = doc.beginText(box.x, box.y)
         text.setTextRenderMode(3)
         if ord(box.char) < 128:
@@ -224,7 +225,8 @@ def render(pages, table, output, seed=7, exact=False, paper="auto", ink=DEFAULT_
             doc.drawImage(image, -iw/2, -ih/2, iw, ih, mask="auto")
             doc.restoreState()
         if text_layer:
-            _draw_text_layer(doc, page.boxes, text_font.fontName if text_font else None)
+            _draw_text_layer(doc, page.boxes, text_font.fontName if text_font else None,
+                             uniform_size=bool(page.rules))
         doc.showPage()
     doc.save()
 
