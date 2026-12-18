@@ -131,6 +131,42 @@ class InkTests(unittest.TestCase):
         # Allows overwrite with --force
         main([str(src), str(out), "--glyphs", str(self.root / "glyphs"), "--force"])
 
+    def test_text_layer_and_no_text_layer(self):
+        pages = notebook("你好 abc")
+        out = self.root / "text.pdf"
+        render(pages, {}, out)
+        with pdf.PdfDocument(out) as doc:
+            extracted = doc[0].get_textpage().get_text_range()
+        self.assertIn("你好", extracted)
+        self.assertIn("abc", extracted)
+
+        bare = self.root / "bare.pdf"
+        render(pages, {}, bare, text_layer=False)
+        with pdf.PdfDocument(bare) as doc:
+            self.assertEqual(doc[0].get_textpage().get_text_range().strip(), "")
+
+    def test_text_layer_separate_documents(self):
+        cases = ("你好", "café", "世界")
+        for i, text in enumerate(cases):
+            out = self.root / f"text-{i}.pdf"
+            render(notebook(text), {}, out)
+            with pdf.PdfDocument(out) as doc:
+                extracted = doc[0].get_textpage().get_text_range()
+            self.assertIn(text, extracted)
+
+    def test_rejects_invalid_glyph_code_point(self):
+        (self.root / "U+110000.png").write_bytes(b"not a png")
+        with self.assertRaises(ValueError):
+            index(self.root)
+
+    def test_refuses_in_place_output(self):
+        src = self.root / "input.pdf"
+        doc = canvas.Canvas(str(src))
+        doc.drawString(30, 600, "X")
+        doc.save()
+        with self.assertRaises(SystemExit):
+            main([str(src), str(src), "--force"])
+
 
 if __name__ == "__main__":
     unittest.main()

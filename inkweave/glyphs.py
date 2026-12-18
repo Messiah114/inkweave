@@ -19,7 +19,10 @@ def index(folder):
                 continue
             match = NAME.fullmatch(path.name)
             if match:
-                table[chr(int(match[1], 16))].append(path)
+                code = int(match[1], 16)
+                if code > 0x10FFFF or 0xD800 <= code <= 0xDFFF:
+                    raise ValueError(f"Invalid Unicode code point in glyph name: {path.name}")
+                table[chr(code)].append(path)
     return dict(table)
 
 
