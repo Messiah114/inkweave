@@ -7,7 +7,7 @@ import re
 
 from PIL import Image, ImageFont
 from reportlab.lib.utils import ImageReader
-from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase import pdfdoc, pdfmetrics
 from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfgen import canvas
 
@@ -94,6 +94,7 @@ def _ensure_text_font():
 def _draw_text_layer(doc, boxes):
     """Draw an invisible text layer so the PDF can be searched and copied."""
     _ensure_text_font()
+    used = set()
     for box in boxes:
         font = "Helvetica" if ord(box.char) < 128 else _TEXT_FONT
         size = max(1.0, box.h)
@@ -104,8 +105,53 @@ def _draw_text_layer(doc, boxes):
             width = pdfmetrics.stringWidth(box.char, font, size)
             if width > 0:
                 text.setHorizScale(min(1000.0, max(10.0, 100.0 * box.w / width)))
+        else:
+            used.add(box.char)
         text.textOut(box.char)
         doc.drawText(text)
+    return used
+
+
+def _unicode_cmap(chars):
+    """Build a ToUnicode CMap so CJK text extracts without system CMaps."""
+    units = set()
+    for ch in chars:
+        raw = ch.encode("utf-16-be")
+        for i in range(0, len(raw), 2):
+            units.add(raw[i:i + 2].hex().upper())
+    lines = [
+        "/CIDInit /ProcSet findresource begin",
+        "12 dict begin",
+        "begincmap",
+        "/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def",
+        "/CMapName /Adobe-Identity-UCS def",
+        "/CMapType 2 def",
+        "1 begincodespacerange",
+        "<0000> <FFFF>",
+        "endcodespacerange",
+    ]
+    units = sorted(units)
+    for start in range(0, len(units), 100):
+        chunk = units[start:start + 100]
+        lines.append(f"{len(chunk)} beginbfchar")
+        lines.extend(f"<{code}> <{code}>" for code in chunk)
+        lines.append("endbfchar")
+    lines += ["endcmap", "CMapName currentdict /CMap defineresource pop", "end", "end"]
+    return "\n".join(lines).encode("ascii")
+
+
+def _attach_tounicode(doc, chars):
+    if not chars:
+        return
+    pdf = doc._doc
+    internal = pdf.fontMapping.get(_TEXT_FONT)
+    if not internal:
+        return
+    font = pdf.idToObject.get(internal.lstrip("/"))
+    if font is None or "ToUnicode" in font:
+        return
+    stream = pdfdoc.PDFStream(pdfdoc.PDFDictionary({}), _unicode_cmap(chars))
+    font["ToUnicode"] = pdf.Reference(stream)
 
 
 def render(pages, table, output, seed=7, exact=False, paper="auto", ink=DEFAULT_INK,
@@ -114,6 +160,7 @@ def render(pages, table, output, seed=7, exact=False, paper="auto", ink=DEFAULT_
     cycle = Cycle(table)
     doc = canvas.Canvas(str(output), invariant=1)
     doc.setTitle("Inkweave | simulated handwriting")
+    used_cid_chars = set()
     for page in pages:
         doc.setPageSize((page.width, page.height))
         _draw_paper(doc, page, paper)
@@ -130,8 +177,10 @@ def render(pages, table, output, seed=7, exact=False, paper="auto", ink=DEFAULT_
             doc.drawImage(image, -iw/2, -ih/2, iw, ih, mask="auto")
             doc.restoreState()
         if text_layer:
-            _draw_text_layer(doc, page.boxes)
+            used_cid_chars.update(_draw_text_layer(doc, page.boxes))
         doc.showPage()
+    if text_layer:
+        _attach_tounicode(doc, used_cid_chars)
     doc.save()
 
 
