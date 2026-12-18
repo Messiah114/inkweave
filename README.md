@@ -70,7 +70,7 @@ python -m inkweave private/input.pdf output/positioned.pdf --glyphs private/glyp
 - 需要自行准备单字样本，不包含 OCR 切字或深度学习笔迹训练功能。
 - PDF 模式只读取文字层，忽略图片、矢量线条与批注，因此分数线、根号横线和图表可能丢失，请对照原件检查公式。
 - 暂不处理旋转页或非零原点的裁切页。
-- 不可见文字层使用 ReportLab 内置 CID 字体（`STSong-Light` / `Helvetica`）承载 Unicode 码位；文字层用于搜索与复制，实际显示仍是本地笔迹图像。
+- 不可见文字层为每份文档内嵌一个仅含占位方框字形的 TrueType 字体（ASCII 用 `Helvetica`），无需系统安装中日韩字体即可搜索、复制；实际显示仍是本地笔迹图像。
 
 ## 本地数据与测试
 

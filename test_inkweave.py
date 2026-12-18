@@ -145,6 +145,15 @@ class InkTests(unittest.TestCase):
         with pdf.PdfDocument(bare) as doc:
             self.assertEqual(doc[0].get_textpage().get_text_range().strip(), "")
 
+    def test_text_layer_separate_documents(self):
+        cases = ("你好", "café", "世界")
+        for i, text in enumerate(cases):
+            out = self.root / f"text-{i}.pdf"
+            render(notebook(text), {}, out)
+            with pdf.PdfDocument(out) as doc:
+                extracted = doc[0].get_textpage().get_text_range()
+            self.assertIn(text, extracted)
+
     def test_rejects_invalid_glyph_code_point(self):
         (self.root / "U+110000.png").write_bytes(b"not a png")
         with self.assertRaises(ValueError):
