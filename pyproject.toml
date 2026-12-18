@@ -4,10 +4,30 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "inkweave"
-version = "0.1.0"
-description = "Local glyph-based typesetting for ruled notebooks"
+version = "0.2.0"
+description = "Local glyph-based handwriting typesetting with stroke-width normalization and ruled/grid PDF layout"
+readme = "README.md"
+license = { file = "LICENSE" }
 requires-python = ">=3.10"
+keywords = ["handwriting", "typesetting", "pdf", "glyphs", "notebook", "stroke-normalization"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: End Users/Desktop",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Topic :: Text Processing",
+]
 dependencies = ["Pillow>=10.1", "numpy>=1.24", "reportlab>=4", "pypdfium2>=4.25"]
+
+[project.urls]
+Homepage = "https://github.com/Messiah114/inkweave"
+Repository = "https://github.com/Messiah114/inkweave"
+Issues = "https://github.com/Messiah114/inkweave/issues"
 
 [project.scripts]
 inkweave = "inkweave.cli:main"

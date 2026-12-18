@@ -11,9 +11,12 @@ NAME = re.compile(r"U\+([0-9a-f]{4,6})(?:-[\w-]+)?\.png", re.I)
 def index(folder):
     table = defaultdict(list)
     if folder is not None:
-        if not Path(folder).is_dir():
+        root = Path(folder)
+        if not root.is_dir():
             raise ValueError(f"Missing glyph folder: {folder}")
-        for path in sorted(Path(folder).glob("*.png")):
+        for path in sorted(root.iterdir(), key=lambda p: p.name):
+            if not path.is_file():
+                continue
             match = NAME.fullmatch(path.name)
             if match:
                 table[chr(int(match[1], 16))].append(path)

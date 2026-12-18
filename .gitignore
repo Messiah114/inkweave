@@ -9,6 +9,7 @@ glyphs/
 output/
 *.pdf
 *.png
+!assets/*.png
 *.jpg
 *.jpeg
 *.ttf

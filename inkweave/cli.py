@@ -3,6 +3,7 @@ import argparse
 from functools import lru_cache
 from pathlib import Path
 import random
+import re
 
 from PIL import Image, ImageFont
 from reportlab.lib.utils import ImageReader
@@ -12,9 +13,22 @@ from .glyphs import Cycle, index, load
 from .layout import notebook, positioned
 from .strokes import normalize
 
+VERSION = "0.2.0"
+DEFAULT_INK = (30, 27, 27)
+HEX_COLOR = re.compile(r"^#?([0-9a-fA-F]{6})$")
+
+
+def parse_ink(value):
+    """Parse a #RRGGBB hex string into an (R, G, B) tuple."""
+    match = HEX_COLOR.fullmatch(value.strip())
+    if not match:
+        raise ValueError(f"Invalid ink hex color: {value!r} (expected #RRGGBB)")
+    raw = match[1]
+    return int(raw[0:2], 16), int(raw[2:4], 16), int(raw[4:6], 16)
+
 
 @lru_cache(maxsize=512)
-def stamp(path, char, w, h):
+def stamp(path, char, w, h, ink_rgb=DEFAULT_INK):
     if path is None:
         # A convenient ASCII fallback, not a sample of anyone's handwriting.
         font = ImageFont.load_default(size=96)
@@ -22,11 +36,10 @@ def stamp(path, char, w, h):
         image = Image.frombytes("L", mask.size, bytes(mask))
     else:
         image = load(path)
-    image.thumbnail((w, h), Image.Resampling.LANCZOS)
     scale = min(w / image.width, h / image.height)
     size = (max(1, round(image.width * scale)), max(1, round(image.height * scale)))
     ink = normalize(image.resize(size, Image.Resampling.LANCZOS), min(5.8, h * 0.2))
-    rgba = Image.new("RGBA", ink.size, (30, 27, 27, 255))
+    rgba = Image.new("RGBA", ink.size, (*ink_rgb, 255))
     rgba.putalpha(ink)
     return ImageReader(rgba), ink.width / 9, ink.height / 9
 
@@ -36,21 +49,46 @@ def missing(pages, table, strict):
                    if b.char not in table and (strict or not "!" <= b.char <= "~")})
 
 
-def render(pages, table, output, seed=7, exact=False):
+def coverage_summary(pages, table):
+    chars = [b.char for p in pages for b in p.boxes]
+    unique = set(chars)
+    custom = sum(1 for ch in unique if ch in table)
+    fallback = len(unique) - custom
+    return len(chars), len(unique), custom, fallback
+
+
+def _draw_paper(doc, page, paper):
+    doc.setFillColorRGB(248/255, 247/255, 233/255)
+    doc.rect(0, 0, page.width, page.height, fill=1, stroke=0)
+    mode = paper
+    if mode == "auto":
+        mode = "ruled" if page.rules else "blank"
+    if mode == "blank":
+        return
+    rules = page.rules or [page.height - 50.25 - i * 17.5
+                           for i in range(int((page.height - 80) // 17.5))]
+    doc.setFillColorRGB(208/255, 210/255, 211/255)
+    for y in rules:
+        doc.rect(0, y - 0.25, page.width, 0.5, fill=1, stroke=0)
+    if mode == "grid":
+        step = 17.5
+        x = step
+        while x < page.width:
+            doc.rect(x - 0.25, 0, 0.5, page.height, fill=1, stroke=0)
+            x += step
+
+
+def render(pages, table, output, seed=7, exact=False, paper="auto", ink=DEFAULT_INK):
     rng = random.Random(seed)
     cycle = Cycle(table)
     doc = canvas.Canvas(str(output), invariant=1)
     doc.setTitle("Inkweave | simulated handwriting")
     for page in pages:
         doc.setPageSize((page.width, page.height))
-        doc.setFillColorRGB(248/255, 247/255, 233/255)
-        doc.rect(0, 0, page.width, page.height, fill=1, stroke=0)
-        doc.setFillColorRGB(208/255, 210/255, 211/255)
-        for y in page.rules:
-            doc.rect(0, y-0.25, page.width, 0.5, fill=1, stroke=0)
+        _draw_paper(doc, page, paper)
         for box in page.boxes:
             w, h = (max(1, min(2048, round(v*9))) for v in (box.w, box.h))
-            image, iw, ih = stamp(cycle.pick(box.char), box.char, w, h)
+            image, iw, ih = stamp(cycle.pick(box.char), box.char, w, h, ink)
             # Small glyphs such as superscripts must stay close to their source.
             drift = 0 if exact else min(1, box.w / 6, box.h / 8)
             dx = 0.65 if box.char in "[]" else 0.27
@@ -68,18 +106,24 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("source", type=Path, help="UTF-8 .txt or text-based .pdf")
     parser.add_argument("output", type=Path, nargs="?")
-    parser.add_argument("--glyphs", type=Path)
-    parser.add_argument("--seed", type=int, default=7)
+    parser.add_argument("--glyphs", type=Path, help="directory of U+XXXX[-variant].png files")
+    parser.add_argument("--seed", type=int, default=7, help="random seed for jitter (default: 7)")
+    parser.add_argument("--paper", choices=("auto", "ruled", "grid", "blank"), default="auto",
+                        help="paper style (default: auto)")
+    parser.add_argument("--ink", default="#1e1b1b", help="ink color in #RRGGBB hex (default: #1e1b1b)")
     parser.add_argument("--strict", action="store_true", help="disable ASCII fallback")
-    parser.add_argument("--check", action="store_true", help="report missing samples only")
+    parser.add_argument("--check", action="store_true", help="report coverage and missing samples only")
     parser.add_argument("--exact", action="store_true", help="disable random movement")
+    parser.add_argument("-f", "--force", action="store_true", help="overwrite output PDF if it exists")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     args = parser.parse_args(argv)
     if not args.check:
         if not args.output or args.output.suffix.lower() != ".pdf":
             parser.error("Specify an output PDF or use --check")
-        if args.output.exists():
-            parser.error("Output already exists. Choose a new filename.")
+        if args.output.exists() and not args.force:
+            parser.error("Output already exists. Choose a new filename or pass --force.")
     try:
+        ink_rgb = parse_ink(args.ink)
         suffix = args.source.suffix.lower()
         if suffix == ".txt":
             pages = notebook(args.source.read_text(encoding="utf-8-sig"))
@@ -93,10 +137,11 @@ def main(argv=None):
             parser.error("Missing glyphs: " + " ".join(
                 f"{ch} (U+{ord(ch):04X})" for ch in absent))
         if args.check:
-            print("Coverage OK")
+            total, unique, custom, fallback = coverage_summary(pages, table)
+            print(f"Coverage OK: {total} chars ({unique} unique, {custom} custom, {fallback} ASCII fallback)")
             return
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        render(pages, table, args.output, args.seed, args.exact)
+        render(pages, table, args.output, args.seed, args.exact, args.paper, ink_rgb)
         print(f"Wrote {len(pages)} page(s) to {args.output}")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))

@@ -1,5 +1,7 @@
+import io
 import tempfile
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 import numpy as np
@@ -8,7 +10,7 @@ from PIL import Image
 from reportlab.pdfgen import canvas
 
 from examples.samples import make_samples
-from inkweave.cli import missing, render
+from inkweave.cli import main, missing, parse_ink, render
 from inkweave.glyphs import Cycle, index, load
 from inkweave.layout import notebook, positioned
 from inkweave.strokes import normalize, pen_width
@@ -50,6 +52,13 @@ class InkTests(unittest.TestCase):
         img.save(self.root / "alpha.png")
         self.assertEqual(load(self.root / "alpha.png").size, (1, 1))
 
+    def test_case_insensitive_png_extension(self):
+        img = Image.new("L", (20, 20), 255)
+        img.putpixel((10, 10), 0)
+        img.save(self.root / "U+0041.PNG")
+        table = index(self.root)
+        self.assertIn("A", table)
+
     def test_coverage(self):
         pages = notebook("青山 123")
         self.assertEqual(set(missing(pages, {}, False)), set("青山"))
@@ -86,6 +95,41 @@ class InkTests(unittest.TestCase):
 
         self.assertEqual(pixels(3), pixels(3))
         self.assertNotEqual(pixels(3), pixels(4))
+
+    def test_paper_styles_and_ink_color(self):
+        self.assertEqual(parse_ink("#1a2b5c"), (0x1A, 0x2B, 0x5C))
+        self.assertEqual(parse_ink("00ff88"), (0x00, 0xFF, 0x88))
+        with self.assertRaises(ValueError):
+            parse_ink("#12345")
+
+        pages = notebook("A")
+        outputs = {}
+        for paper in ("blank", "ruled", "grid"):
+            out_path = self.root / f"{paper}.pdf"
+            render(pages, {}, out_path, seed=7, paper=paper, ink=parse_ink("#1a2b5c"))
+            with pdf.PdfDocument(out_path) as doc:
+                outputs[paper] = doc[0].render(scale=1).to_pil().tobytes()
+        self.assertNotEqual(outputs["blank"], outputs["ruled"])
+        self.assertNotEqual(outputs["ruled"], outputs["grid"])
+
+    def test_cli_check_and_force(self):
+        make_samples(self.root / "glyphs")
+        src = self.root / "note.txt"
+        src.write_text("[12] ok\n", encoding="utf-8")
+        out = self.root / "out.pdf"
+
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            main([str(src), "--glyphs", str(self.root / "glyphs"), "--check"])
+        self.assertIn("Coverage OK", buf.getvalue())
+
+        main([str(src), str(out), "--glyphs", str(self.root / "glyphs"), "--paper", "grid"])
+        self.assertTrue(out.exists())
+        # Refuses overwrite without --force
+        with self.assertRaises(SystemExit):
+            main([str(src), str(out), "--glyphs", str(self.root / "glyphs")])
+        # Allows overwrite with --force
+        main([str(src), str(out), "--glyphs", str(self.root / "glyphs"), "--force"])
 
 
 if __name__ == "__main__":
