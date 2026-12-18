@@ -7,13 +7,15 @@ import re
 
 from PIL import Image, ImageFont
 from reportlab.lib.utils import ImageReader
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.cidfonts import UnicodeCIDFont
 from reportlab.pdfgen import canvas
 
 from .glyphs import Cycle, index, load
 from .layout import notebook, positioned
 from .strokes import normalize
 
-VERSION = "0.2.0"
+VERSION = "0.3.0"
 DEFAULT_INK = (30, 27, 27)
 HEX_COLOR = re.compile(r"^#?([0-9a-fA-F]{6})$")
 
@@ -78,7 +80,36 @@ def _draw_paper(doc, page, paper):
             x += step
 
 
-def render(pages, table, output, seed=7, exact=False, paper="auto", ink=DEFAULT_INK):
+_TEXT_FONT = "STSong-Light"
+_TEXT_FONT_REGISTERED = False
+
+
+def _ensure_text_font():
+    global _TEXT_FONT_REGISTERED
+    if not _TEXT_FONT_REGISTERED:
+        pdfmetrics.registerFont(UnicodeCIDFont(_TEXT_FONT))
+        _TEXT_FONT_REGISTERED = True
+
+
+def _draw_text_layer(doc, boxes):
+    """Draw an invisible text layer so the PDF can be searched and copied."""
+    _ensure_text_font()
+    for box in boxes:
+        font = "Helvetica" if ord(box.char) < 128 else _TEXT_FONT
+        size = max(1.0, box.h)
+        text = doc.beginText(box.x, box.y)
+        text.setFont(font, size)
+        text.setTextRenderMode(3)
+        if font == "Helvetica":
+            width = pdfmetrics.stringWidth(box.char, font, size)
+            if width > 0:
+                text.setHorizScale(min(1000.0, max(10.0, 100.0 * box.w / width)))
+        text.textOut(box.char)
+        doc.drawText(text)
+
+
+def render(pages, table, output, seed=7, exact=False, paper="auto", ink=DEFAULT_INK,
+           text_layer=True):
     rng = random.Random(seed)
     cycle = Cycle(table)
     doc = canvas.Canvas(str(output), invariant=1)
@@ -98,6 +129,8 @@ def render(pages, table, output, seed=7, exact=False, paper="auto", ink=DEFAULT_
             doc.rotate(rng.uniform(-2.7, 2.7)*drift)
             doc.drawImage(image, -iw/2, -ih/2, iw, ih, mask="auto")
             doc.restoreState()
+        if text_layer:
+            _draw_text_layer(doc, page.boxes)
         doc.showPage()
     doc.save()
 
@@ -114,12 +147,16 @@ def main(argv=None):
     parser.add_argument("--strict", action="store_true", help="disable ASCII fallback")
     parser.add_argument("--check", action="store_true", help="report coverage and missing samples only")
     parser.add_argument("--exact", action="store_true", help="disable random movement")
+    parser.add_argument("--no-text-layer", action="store_true",
+                        help="omit the invisible searchable/copyable text layer")
     parser.add_argument("-f", "--force", action="store_true", help="overwrite output PDF if it exists")
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     args = parser.parse_args(argv)
     if not args.check:
         if not args.output or args.output.suffix.lower() != ".pdf":
             parser.error("Specify an output PDF or use --check")
+        if args.output.resolve() == args.source.resolve():
+            parser.error("Output must differ from the source file.")
         if args.output.exists() and not args.force:
             parser.error("Output already exists. Choose a new filename or pass --force.")
     try:
@@ -141,7 +178,8 @@ def main(argv=None):
             print(f"Coverage OK: {total} chars ({unique} unique, {custom} custom, {fallback} ASCII fallback)")
             return
         args.output.parent.mkdir(parents=True, exist_ok=True)
-        render(pages, table, args.output, args.seed, args.exact, args.paper, ink_rgb)
+        render(pages, table, args.output, args.seed, args.exact, args.paper, ink_rgb,
+               text_layer=not args.no_text_layer)
         print(f"Wrote {len(pages)} page(s) to {args.output}")
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
