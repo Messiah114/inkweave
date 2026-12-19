@@ -30,6 +30,24 @@ python -m inkweave examples/demo.txt output/sample.pdf --glyphs output/samples
 
 ## 换成自己的字
 
+### 从手写 PDF 建立字库
+
+先试试能否在原笔记中选择、复制单个文字。导出时保留识别文字层，使用浅色纸和深色墨迹。可以一次传入多份笔记。
+
+```sh
+python -m inkweave.harvest private/notes.pdf -o private/batch --variants 3
+```
+
+1. 打开 `private/batch/review.html`。按字筛选，取消误切和错字，也可以直接修改字符。橙色标记提示可能截断或混入邻字。请同时检查未标记的字，尤其是公式和形近字。
+2. 点击“下载字库 ZIP”，将压缩包解压到新的 `private/checked/`。筛选不会自动取消隐藏项，下载包含所有勾选的样本。修改仅保存在当前页面，刷新前请下载。
+3. 使用下方排版命令，将 `--glyphs` 指向 `private/checked`。原始候选也保存在 `private/batch/glyphs/`，尚未校对。
+
+默认提取字母、汉字和数字。可用 `--chars "山水①②"` 或 `--chars-file private/target.txt` 指定字符集合，包括标点。此时 `missing.txt` 会列出未提取到的字符。每字保留 1 到 20 个候选，默认最多 3 个。浅色笔迹可适当调高 `--threshold`（默认 175），注意纸张横线也可能被保留。输出目录必须是新目录。
+
+工具按 PDF 字符框在页面上找低墨量的分界，按触边情况、居中程度和墨迹密度筛选同字样本。它依赖已有文字层的标签和位置，不会识别纯图片，也不会合成没写过的字。若整行文字共用一个识别框，建议换用能导出单字坐标的笔记。校对页内嵌字迹，和原笔记一样请留在本地。
+
+### 手工准备字样
+
 1. 建立 `private/glyphs/`，每张 PNG 只放一个字符。支持透明背景（按 Alpha 通道取墨迹）或白纸黑字。裁字时注意检查相邻字符有没有混进来。
 2. 用 Unicode 码位命名，支持后缀变体。例如“山”可以写两次，分别保存为 `U+5C71-1.png` 和 `U+5C71-2.png`；数字 `2` 对应 `U+0032.png`。文件名按字典序轮换。
 3. 把 UTF-8 文本放进 `private/notes.txt`。先检查覆盖率，补齐提示的缺字，再导出 PDF：
@@ -67,7 +85,7 @@ python -m inkweave private/input.pdf output/positioned.pdf --glyphs private/glyp
 
 ## 已知限制
 
-- 需要自行准备单字样本，不包含 OCR 切字或深度学习笔迹训练功能。
+- 可手工准备单字样本，也可以从有文字层的笔记 PDF 中提取。不包含独立 OCR 引擎或笔迹训练模型。
 - PDF 模式只读取文字层，忽略图片、矢量线条与批注，因此分数线、根号横线和图表可能丢失，请对照原件检查公式。
 - 暂不处理旋转页或非零原点的裁切页。
 - 不可见文字层为每份文档内嵌一个仅含占位方框字形的 TrueType 字体（ASCII 用 `Helvetica`），无需系统安装中日韩字体即可搜索、复制；实际显示仍是本地笔迹图像。
