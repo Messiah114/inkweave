@@ -31,6 +31,7 @@ Issues = "https://github.com/Messiah114/inkweave/issues"
 
 [project.scripts]
 inkweave = "inkweave.cli:main"
+inkweave-harvest = "inkweave.harvest:main"
 
 [tool.setuptools]
 packages = ["inkweave"]
