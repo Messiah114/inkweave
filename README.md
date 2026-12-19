@@ -34,6 +34,18 @@ inkweave-editor private/checked private/editor-ai.html --style-font C:/Windows/F
 
 仅处理 U+4E00 至 U+9FFF。已有样本始终优先，数字、英文和其他缺字仍用系统字体。模型保留底字的笔画结构，无法还原个人连笔或省笔。网页会标出生成字并在导出时提示。模型参数和字库均嵌入本地 HTML，请勿公开个人版文件。
 
+### 少样本汉字实验（可选，CPU）
+
+实验独立于编辑器。准备至少 65 个不同汉字的已校对字库，另装 PyTorch（测试环境为 Python 3.12 与 torch 2.8.0）。下面的命令使用本机已安装的字体，按实际路径调整。
+
+```sh
+python -m inkweave.benchmark private/checked private/study C:/Windows/Fonts/simkai.ttf C:/Windows/Fonts/STKAITI.TTF C:/Windows/Fonts/STXINGKA.TTF C:/Windows/Fonts/simhei.ttf C:/Windows/Fonts/STFANGSO.TTF C:/Windows/Fonts/STXINWEI.TTF C:/Windows/Fonts/STLITI.TTF
+```
+
+按字符留出 32 个测试字。用 8、32 和全部剩余汉字比较从头训练的卷积网络、合成字体预训练的参考网络和原版岭回归（至少 12 字）。参考网络从成对的底字和参考字提取局部风格，推断时不更新权重。两种网络均学习平滑位移，不新增笔画。额外对照包括原字体、固定加粗和仅输入底字的参考网络。
+
+输出目录须为新目录。里面包含各方法的 PNG 和逐字评分表 `scores.csv`。先对同字样本取平均，再按试次和字符汇总。分数为模糊后轮廓的余弦相似度，建议同时人工检查错字、断笔、粘连和个人风格。请勿上传个人实验输出。
+
 ## 核心特性
 
 - **笔画粗细归一化（Stroke Normalization）**：按目标输出尺寸估算横纵笔画宽度，自动增粗或细化；细化时基于 Zhang-Suen 骨架保护笔画中心线，减少细笔断裂。
