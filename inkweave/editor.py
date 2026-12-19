@@ -23,14 +23,18 @@ def encode(path):
     return b64encode(stream.getvalue()).decode("ascii")
 
 
-def build(folder, text, output):
+def build(folder, text, output, style_font=None):
     table = index(folder)
     if not table:
         raise ValueError("No glyphs found")
     if output.suffix.lower() != ".html":
         raise ValueError("Use an .html output file")
     data = {c: [encode(p) for p in paths] for c, paths in table.items()}
-    payload = json.dumps([text, data], ensure_ascii=True).replace("<", r"\u003c")
+    content = [text, data]
+    if style_font:
+        from .style import train
+        content.append(train(table, style_font))
+    payload = json.dumps(content, ensure_ascii=True).replace("<", r"\u003c")
     template = Path(__file__).with_name("editor.html").read_text(encoding="utf-8")
     output.parent.mkdir(parents=True, exist_ok=True)
     with output.open("x", encoding="utf-8") as dest:
@@ -42,10 +46,11 @@ def main():
     parser.add_argument("glyphs", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--text", type=Path, help="Initial UTF-8 text")
+    parser.add_argument("--style-font", type=Path, help="Learn corrections for a local Chinese font")
     args = parser.parse_args()
     try:
         text = args.text.read_text(encoding="utf-8-sig") if args.text else ""
-        build(args.glyphs, text, args.output)
+        build(args.glyphs, text, args.output, args.style_font)
     except (OSError, ValueError) as exc:
         parser.error(str(exc))
 

@@ -45,7 +45,7 @@ assert(pages.every(pg=>pg.length%3===0 && pg.every(b=>b.y>=64 && b.y<=H-60)));
             self.assertNotIn(str(root), html)
             self.assertNotIn(text, html)
             self.assertEqual(html.count("</script>"), 1)
-            payload = html.split("const [initial,data] = ")[1]
+            payload = html.split("const [initial,data,model] = ")[1]
             (original, data), _ = json.JSONDecoder().raw_decode(payload)
             self.assertEqual(original, text)
             self.assertEqual(len(data["1"]), 2)
