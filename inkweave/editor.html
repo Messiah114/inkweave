@@ -54,12 +54,18 @@ input[type=range]{width:100%;accent-color:var(--teal);margin:9px 0 0;cursor:poin
 aside{padding:16px}hr{margin:14px 0}label{margin-top:9px}
 input[type=range]{margin-top:6px}#shuffle{margin-top:12px}
 }
+#mathbar{margin:12px 0 5px;gap:6px}
+#mathbar button{border:1px solid var(--line);font:18px Georgia;flex:1}
+#warning:empty{display:none}
 </style>
 <header><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#155e50"/><path d="M6 21Q17 3 12 18T21 13T24 21" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round"/></svg>
 <span class="brand">Inkweave</span><span class="sub">手写工作台</span>
 <small class="end" id="saved"></small><button id="png">当前页 PNG</button><button id="pdf" class="primary">导出 PDF ↓</button></header>
 <main>
 <aside class="left"><div class="row"><h2>原文</h2><button class="end link" id="import">导入 TXT</button><input id="file" type="file" accept=".txt,text/plain" hidden></div>
+<div class="row" id="mathbar"><small>插入公式</small><button class="link" title="分数" data-expr="\frac{a}{b}">a⁄b</button><button class="link" title="根号" data-expr="\sqrt{x}">√x</button><button class="link" title="上下标" data-expr="x_i^2">xᵢ²</button><button class="link" title="求和" data-expr="\sum_{i=1}^{n}x_i">∑</button></div>
+<small>用 $…$ 包住公式，点击上方示例插入</small>
+<small id="warning" style="color:#9c4517"></small>
 <textarea id="text" aria-label="原文" placeholder="在这里写下第一行笔记…" spellcheck="false"></textarea>
 <div class="row"><small id="count"></small><button class="link end" id="txt">保存原文</button></div>
 <div class="library"><b>我的笔迹</b>　<small id="library"></small><br><span id="coverage"></span><div id="missing"></div></div></aside>
@@ -139,34 +145,166 @@ function noise(i,k){
   n=Math.imul(n^(n>>>15),0x846ca68b);
   return ((n^(n>>>16))>>>0)/2147483648-1;
 }
+// Coordinates are relative to the math axis, in units of the current font size.
+function formula(source,start){
+  const symbols=new Map(Object.entries({
+    alpha:'α',beta:'β',gamma:'γ',delta:'δ',epsilon:'ε',theta:'θ',lambda:'λ',mu:'μ',
+    pi:'π',sigma:'σ',phi:'φ',omega:'ω',Phi:'Φ',Delta:'Δ',Sigma:'Σ',Omega:'Ω',
+    sum:'∑',prod:'∏',int:'∫',infty:'∞',partial:'∂',nabla:'∇',times:'×',cdot:'·',
+    div:'÷',pm:'±',le:'≤',ge:'≥',leq:'≤',geq:'≥',ne:'≠',neq:'≠',approx:'≈',
+    to:'→',rightarrow:'→',Rightarrow:'⇒',in:'∈',notin:'∉',forall:'∀',exists:'∃',
+    perp:'⊥',equiv:'≡',ldots:'…',cdots:'⋯',cap:'∩',cup:'∪',mid:'∣'
+  }));
+  const s=Array.from(source);
+  let p=0;
+  function skip(){while(s[p] && !s[p].trim())p++}
+  function fail(){throw new SyntaxError('Invalid formula')}
+  function box(){return {w:0,up:0,down:0,parts:[]}}
+  function put(dst,child,x,y,k=1){
+    dst.w=Math.max(dst.w,x+child.w*k);
+    dst.up=Math.max(dst.up,child.up*k-y);
+    dst.down=Math.max(dst.down,child.down*k+y);
+    for(const a of child.parts) dst.parts.push({...a,x:x+k*a.x,y:y+k*a.y,k:a.k*k});
+  }
+  function atom(depth){
+    skip();
+    if(depth>24 || p>=s.length)fail();
+    const i=start+p;
+    let c=s[p++];
+    if(c==='(' && s.indexOf(')',p)!==-1 && s[p]!==')'){
+      const inner=row(depth+1,')');
+      if(s[p]!==')')fail();
+      const close=start+p++,group=box();
+      put(group,inner,.48,0);
+      const height=inner.up+inner.down,mid=(inner.down-inner.up)/2;
+      for(const [mark,idx,x] of [['(',i,.24],[')',close,group.w+.24]]){
+        group.parts.push({c:mark,i:idx,x,y:mid,k:1,w:.48,stretch:Math.max(1,height)});
+      }
+      group.w+=.48;
+      return group;
+    }
+    if(c==='{'){
+      const group=row(depth+1);
+      if(s[p++]!=='}')fail();
+      return group;
+    }
+    if('}^_'.includes(c))fail();
+    if(c==='\\'){
+      let name='';
+      while(p<s.length && /[a-zA-Z]/.test(s[p]))name+=s[p++];
+      if(name==='frac'){
+        const a=atom(depth+1),b=atom(depth+1),f=box();
+        const k=.8,w=Math.max(a.w,b.w)*k+.28;
+        put(f,a,(w-a.w*k)/2,-.14-a.down*k,k);
+        put(f,b,(w-b.w*k)/2,.14+b.up*k,k);
+        f.w=w;f.parts.push({path:[[.04,0],[w-.04,0]],x:0,y:0,k:1,i});
+        return f;
+      }
+      if(name==='sqrt'){
+        if(s[p]==='[')fail();
+        const a=atom(depth+1),f=box();
+        put(f,a,.63,0);f.w+=.1;f.up+=.2;
+        f.parts.push({path:[[.03,.02],[.17,-.05],[.35,f.down],[.57,-f.up+.06],[f.w,-f.up+.06]],x:0,y:0,k:1,i});
+        return f;
+      }
+      if(!symbols.has(name))fail();
+      c=symbols.get(name);
+    }
+    const w=/[il1.,]/.test(c) ? .43 : /[A-Za-z0-9()]/.test(c) ? .68 : 1;
+    return {w,up:.53,down:.53,parts:[{c,i,x:w/2,y:0,k:1,w}]};
+  }
+  function row(depth,stop='}'){
+    const r=box();
+    skip();
+    while(p<s.length && s[p]!==stop){
+      const base=atom(depth);
+      put(r,base,r.w,0);
+      const left=r.w,used=new Set();
+      skip();
+      while(s[p]==='^'||s[p]==='_'){
+        const op=s[p++];
+        if(used.has(op))fail();
+        used.add(op);
+        const a=atom(depth+1);
+        put(r,a,left,op==='^'? -base.up+.21-a.down*.63 : base.down-.21+a.up*.63,.63);
+        skip();
+      }
+    }
+    if(!r.parts.length)fail();
+    return r;
+  }
+  const result=row(0);
+  if(p!==s.length)fail();
+  return result;
+}
 function layout(){
-  const chars=Array.from(src.value), counts=new Map();
-  const {size,gap,jitter}=cfg, j=jitter/100;
-  const pitch=Math.max(cfg.line,size+6);
+  const chars=Array.from(src.value),counts=new Map();
+  const {size,gap,jitter}=cfg,j=jitter/100,pitch=Math.max(cfg.line,size+6);
   $('line').previousElementSibling.textContent=pitch;
-  let x=75,y=64+pitch,total=0,hits=0,drift=0;
-  pages=[[]]; missing=new Set();
-  function newline(){x=75;y+=pitch;drift=0}
-  chars.forEach((c,i)=>{
-    if(c==='\n'){newline();return}
+  const rows=Math.floor((H-124)/pitch),width=W-150;
+  let x=0,row=0,total=0,hits=0,drift=0,buffer=[],above=0,below=0,errors=0;
+  pages=[[]];missing=new Set();
+  function flush(){
+    const lines=Math.max(1,Math.ceil((above+below+4)/pitch));
+    if(row+lines>rows){pages.push([]);row=0}
+    const axis=64+row*pitch+(lines*pitch+above-below)/2;
+    for(const b of buffer){
+      b.y+=axis;
+      pages.at(-1).push(b);
+    }
+    row+=lines;x=0;drift=0;buffer=[];above=below=0;
+  }
+  function add(c,i,advance,cx,cy,em,math,stretch=1){
+    const list=glyphs.get(c),n=counts.get(c)||0;
+    counts.set(c,n+1);total++;
+    if(list)hits++;else missing.add(c);
+    const choice=list ? (n+seed-1+(picks[i]||0))%list.length : 0;
+    const a=i+(picks[i]||0)*65537;
+    drift=.76*drift+.24*noise(i,2);
+    const v=math?j*.35:j;
+    buffer.push({c,i,advance,choice,math,stretch,x:75+cx,
+      y:cy+v*em*(drift*.18+noise(a,5)*.045),
+      scale:em*(1+v*.08*noise(a,3)),
+      rotation:(cfg.tilt+v*(noise(a,4)*4+drift*5))*Math.PI/180});
+  }
+  let literalUntil=-1;
+  for(let i=0;i<chars.length;i++){
+    const c=chars[i];
+    if(c==='\n'){flush();continue}
+    if(c==='$' && i>literalUntil){
+      let end=i+1;
+      while(end<chars.length && chars[end]!=='$' && chars[end]!=='\n')end++;
+      let f;
+      try{
+        if(chars[end]!=='$')throw new SyntaxError();
+        f=formula(chars.slice(i+1,end).join(''),i+1);
+      }catch(e){
+        if(!(e instanceof SyntaxError))throw e;
+        errors++;literalUntil=end;
+      }
+      if(f){
+        const unit=Math.min(size,(width-10)/f.w,(rows*pitch-8)/(f.up+f.down));
+        if(x+unit*f.w+10>width)flush();
+        x+=5;
+        above=Math.max(above,f.up*unit);below=Math.max(below,f.down*unit);
+        for(const a of f.parts){
+          if(a.path)buffer.push({i:a.i,path:a.path,x:75+x+a.x*unit,y:a.y*unit,scale:unit*a.k});
+          else add(a.c,a.i,a.w*unit*a.k,x+a.x*unit,a.y*unit,unit*a.k,true,a.stretch);
+        }
+        x+=unit*f.w+5;i=end;continue;
+      }
+    }
     const narrow=/^[\x00-\x7F]$/.test(c);
     const advance=size*(c==='\t'?2:/[il!.,:;'|]/.test(c) ? .33 : narrow ? .58 : 1)+gap+j*noise(i,1)*size*.07;
-    if(x+advance>W-68) newline();
-    if(!c.trim()){x+=advance;return}
-    while(y>H-60){pages.push([]);y-=Math.floor((H-124)/pitch)*pitch}
-    total++;
-    const list=glyphs.get(c), occurrence=counts.get(c)||0;
-    counts.set(c,occurrence+1);
-    if(list) hits++; else missing.add(c);
-    const choice=list ? (occurrence+seed-1+(picks[i]||0))%list.length : 0;
-    drift=.76*drift+.24*noise(i,2);
-    const a=i+(picks[i]||0)*65537;
-    const scale=size*(1+j*.08*noise(a,3));
-    const rotation=(cfg.tilt+j*(noise(a,4)*4+drift*5))*Math.PI/180;
-    pages.at(-1).push({i,c,choice,scale,rotation,advance,x:x+advance/2,
-      y:y-size*.56+j*size*(drift*.18+noise(a,5)*.045)});
+    if(x+advance>width)flush();
+    if(c.trim()){
+      above=Math.max(above,size*.54);below=Math.max(below,size*.46);
+      add(c,i,advance,x+advance/2,0,size,false);
+    }
     x+=advance;
-  });
+  }
+  if(buffer.length)flush();
+  $('warning').textContent=errors?errors+' 处公式未识别，按原文显示':'';
   $('count').textContent=total+' 字 · '+pages.length+' 页';
   $('coverage').textContent=total ? '手写覆盖 '+hits+' / '+total+' 字' : '等待输入';
   $('missing').textContent=missing.size ? '系统字体补位（'+missing.size+' 种） '+[...missing].join(' ') : '';
@@ -192,8 +330,16 @@ function paint(canvas,index){
   const ink=layer.getContext('2d');ink.scale(1.5,1.5);
   ink.textAlign='center';ink.textBaseline='middle';
   for(const b of pages[index]){
+    if(b.path){
+      ink.save();ink.translate(b.x,b.y);ink.scale(b.scale,b.scale);
+      ink.lineWidth=.045+cfg.weight*.006;ink.lineCap='round';ink.lineJoin='round';
+      ink.beginPath();
+      for(const [x,y] of b.path)ink.lineTo(x,y);
+      ink.stroke();ink.restore();continue;
+    }
     const im=glyphs.get(b.c)?.[b.choice];
     ink.save();ink.translate(b.x,b.y);ink.rotate(b.rotation);
+    ink.scale(1,b.stretch);
     if(im){
       const factor=Math.min(b.scale/92,(b.advance+1)/Math.max(1,im.width-18));
       const w=im.width*factor,h=im.height*factor;
@@ -206,7 +352,9 @@ function paint(canvas,index){
         }
       }
     }else{
-      ink.font=b.scale+'px KaiTi, STKaiti, serif';
+      const handwritten=b.math && /^[A-Za-z0-9]$/.test(b.c);
+      ink.font=b.scale+(handwritten?'px "Segoe Print", "Comic Sans MS", cursive':
+        b.math?'px "Cambria Math", KaiTi, serif':'px KaiTi, STKaiti, serif');
       ink.fillText(b.c,0,0,b.advance);
     }
     ink.restore();
@@ -255,9 +403,17 @@ src.oninput=()=>{
   if(p<0)p=pages.length-1;
   if(p!==page)turn(p-page);
 };
+for(const btn of $('mathbar').querySelectorAll('button')){
+  btn.onclick=()=>{
+    const snippet='$'+btn.dataset.expr+'$';
+    src.focus();
+    src.setRangeText(snippet,src.selectionStart,src.selectionEnd,'end');
+    src.oninput();
+  };
+}
 sheet.onclick=e=>{
   const r=sheet.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
-  const b=pages[page].find(b=>Math.abs(b.x-x)<=b.advance/2 && Math.abs(b.y-y)<=cfg.size*.6);
+  const b=pages[page].find(b=>!b.path && Math.abs(b.x-x)<=b.advance/2 && Math.abs(b.y-y)<=b.scale*b.stretch*.56);
   if(!b)return;
   const n=glyphs.get(b.c)?.length;
   if(!n){$('message').textContent='「'+b.c+'」缺少笔迹，当前使用系统字体';return}
