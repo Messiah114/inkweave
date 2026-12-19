@@ -39,7 +39,7 @@ python -m inkweave.harvest private/notes.pdf -o private/batch --variants 3
 ```
 
 1. 打开 `private/batch/review.html`。按字筛选，取消误切和错字，也可以直接修改字符。橙色标记提示可能截断或混入邻字。请同时检查未标记的字，尤其是公式和形近字。
-2. 点击“下载字库 ZIP”，将压缩包解压到新的 `private/checked/`。筛选不会自动取消隐藏项，下载包含所有勾选的样本。修改仅保存在当前页面，刷新前请下载。
+2. 用左右方向键切换字符，数字键 1–9 切换对应样本的收录状态。改字后样本仍在原组。进度保存在当前浏览器，若页面提示无法保存，请在刷新前导出。点击“导出 ZIP”打包全部已收录样本（包括筛选隐藏的样本），解压到新的 `private/checked/`。
 3. 使用下方排版命令，将 `--glyphs` 指向 `private/checked`。原始候选也保存在 `private/batch/glyphs/`，尚未校对。
 
 默认提取字母、汉字和数字。可用 `--chars "山水①②"` 或 `--chars-file private/target.txt` 指定字符集合，包括标点。此时 `missing.txt` 会列出未提取到的字符。每字保留 1 到 20 个候选，默认最多 3 个。浅色笔迹可适当调高 `--threshold`（默认 175），注意纸张横线也可能被保留。输出目录必须是新目录。
