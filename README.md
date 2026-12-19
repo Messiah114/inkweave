@@ -8,6 +8,18 @@
 
 ![Inkweave synthetic demo preview](assets/preview.png)
 
+## 离线手写工作台
+
+安装后，用校对过的 PNG 字库生成独立网页。可省略 `--text` 从空白页开始。
+
+```sh
+inkweave-editor private/checked private/editor.html --text examples/demo.txt
+```
+
+打开生成的 HTML，输入文字或导入 UTF-8 TXT。点击纸上的字可轮换样本，只有一个样本时会微调字形的位置和角度。可调整字号、粗细、间距、倾斜和自然变化，导出当前页 PNG 或整份 A4 图片型 PDF。缺字使用系统字体补位，页面会列出缺字并在导出前提醒。
+
+网页内嵌完整字库和初始原文，请保留在本机。浏览器允许时会自动保存草稿，换设备前请另存原文。更新字库后请换一个输出文件名重新生成。
+
 ## 核心特性
 
 - **笔画粗细归一化（Stroke Normalization）**：按目标输出尺寸估算横纵笔画宽度，自动增粗或细化；细化时基于 Zhang-Suen 骨架保护笔画中心线，减少细笔断裂。

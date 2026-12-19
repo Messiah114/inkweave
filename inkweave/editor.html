@@ -1,0 +1,324 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>Inkweave · 手写工作台</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;color:#232e2a;background:#edf0ed;font:14px/1.55 system-ui,"Microsoft YaHei",sans-serif;--teal:#126854;--line:#e3e7e3}
+header,nav,.row,.tools{display:flex;align-items:center;gap:10px}
+header{background:#fff;border-bottom:1px solid var(--line);padding:0 24px;height:68px}
+.brand{font:bold 26px Georgia;color:#134b40;letter-spacing:-1px}
+.sub{border-left:1px solid var(--line);padding-left:16px;margin-left:6px}
+.end{margin-left:auto}
+small,output,.sub{font-size:13px;color:#68766f}
+button,select{font:inherit;color:inherit;border:1px solid #dce2dd;padding:8px 14px;border-radius:8px;background:white;cursor:pointer}
+button:hover{background:#f0f6f2;border-color:#9ab9ad}
+button:disabled{opacity:.45;cursor:default}
+.primary,.primary:hover{background:var(--teal);color:white;border-color:transparent}
+main{display:grid;grid-template-columns:clamp(260px,24vw,390px) minmax(0,1fr) clamp(238px,20vw,310px);height:calc(100dvh - 68px)}
+aside{background:white;overflow:auto;padding:22px}
+.left{display:flex;flex-direction:column;border-right:1px solid var(--line)}
+.right{border-left:1px solid var(--line)}
+h2{font-size:16px;margin:0;font-weight:650}
+.link{padding:3px;color:var(--teal);border:none;font-size:13px}
+textarea{margin:14px 0;min-height:200px;flex:1;resize:none;border:0;outline:none;width:100%;color:#2c3732;font:15px/2 system-ui,"Microsoft YaHei",sans-serif;tab-size:4}
+textarea:focus{box-shadow:inset 0 -2px #86b4a7}
+.library{margin-top:18px;background:#f3f7f4;padding:14px;border-radius:10px;color:#175f4e}
+#missing{font-size:13px;overflow-wrap:anywhere;color:#995319;max-height:105px;overflow:auto;white-space:pre-wrap}
+section{min-width:0;display:flex;flex-direction:column}
+nav{justify-content:center;padding:12px 5px}
+nav button{padding:3px 10px;border-color:transparent;background:transparent;font-size:17px}
+nav span{min-width:52px;text-align:center;font-variant-numeric:tabular-nums}
+.sep{height:16px;border-left:1px solid #cad1cb;margin:0 5px}
+#desk{overflow:auto;flex:1;min-height:0;padding:6px 24px 28px}
+canvas{display:block;margin:0 auto;background:white;box-shadow:0 4px 16px #1f33251c,0 1px 3px #1f33251a;cursor:pointer}
+#message{display:block;text-align:center;padding:10px;color:#52635c;min-height:42px}
+hr{border:none;border-top:1px solid var(--line);margin:22px 0}
+.tools{margin-top:13px;gap:7px}
+.tools button{flex:1;padding:8px 2px;font-size:13px}
+.tools button[aria-pressed=true]{color:#0d604f;background:#eaf5ef;border-color:#59a18a}
+.pattern{display:block;margin:2px auto 6px;width:32px;height:38px;border:1px solid #becac2;border-radius:3px;background-color:#fffdf7}
+[data-paper="line"] i{background-image:repeating-linear-gradient(transparent 0 7px,#c4cec8 7px 8px)}
+[data-paper="grid"] i{background-image:linear-gradient(#d1dad6 1px,transparent 1px),linear-gradient(90deg,#d1dad6 1px,transparent 1px);background-size:8px 8px}
+label{display:block;margin:15px 0 0}
+label output{float:right;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:var(--teal);margin:9px 0 0;cursor:pointer;height:14px}
+#colors button{padding:0;flex:none;width:25px;height:25px;border-radius:50%;border:3px solid white;outline:1px solid #eee}
+#colors button[aria-pressed=true]{outline:2px solid var(--teal)}
+#shuffle{width:100%;margin-top:22px}
+@media(max-width:960px){main{grid-template-columns:240px minmax(0,1fr);height:auto}.left,section{height:calc(100dvh - 68px)}.right{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:20px}.right hr{display:none}aside{padding:15px}}
+@media(max-width:640px){header{padding:0 10px;gap:6px;height:58px}.sub,#saved{display:none}.brand{font-size:21px}header button{padding:6px 9px}main{display:block}.left{height:auto}textarea{min-height:136px;max-height:190px}.library{margin-top:7px;padding:7px}.library br{display:none}section{height:78dvh}.right{display:block}.right hr{display:block}nav{gap:4px}#desk{padding:5px 12px 16px}}
+@media(min-width:961px){main{grid-template-rows:minmax(0,1fr)}section{min-height:0}}
+@media(min-width:961px) and (max-height:800px){
+aside{padding:16px}hr{margin:14px 0}label{margin-top:9px}
+input[type=range]{margin-top:6px}#shuffle{margin-top:12px}
+}
+</style>
+<header><svg width="32" height="32" viewBox="0 0 32 32"><rect width="32" height="32" rx="9" fill="#155e50"/><path d="M6 21Q17 3 12 18T21 13T24 21" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round"/></svg>
+<span class="brand">Inkweave</span><span class="sub">手写工作台</span>
+<small class="end" id="saved"></small><button id="png">当前页 PNG</button><button id="pdf" class="primary">导出 PDF ↓</button></header>
+<main>
+<aside class="left"><div class="row"><h2>原文</h2><button class="end link" id="import">导入 TXT</button><input id="file" type="file" accept=".txt,text/plain" hidden></div>
+<textarea id="text" aria-label="原文" placeholder="在这里写下第一行笔记…" spellcheck="false"></textarea>
+<div class="row"><small id="count"></small><button class="link end" id="txt">保存原文</button></div>
+<div class="library"><b>我的笔迹</b>　<small id="library"></small><br><span id="coverage"></span><div id="missing"></div></div></aside>
+<section><nav><button id="prev" aria-label="上一页">‹</button><span id="page"></span><button id="next" aria-label="下一页">›</button><i class="sep"></i>
+<button id="minus" aria-label="缩小">−</button><span id="zoom"></span><button id="plus" aria-label="放大">+</button><button class="link" id="fit">适应宽度</button></nav>
+<div id="desk"><canvas id="sheet" aria-label="手写预览"></canvas></div>
+<small id="message" role="status">点击纸上的字，切换写法</small></section>
+<aside class="right"><div><h2>纸张</h2><div class="tools" id="papers">
+<button data-paper="line"><i class="pattern"></i>横线</button><button data-paper="grid"><i class="pattern"></i>方格</button><button data-paper="blank"><i class="pattern"></i>空白</button></div>
+<hr><h2>墨色</h2><div class="tools" id="colors"></div></div>
+<hr><div><div class="row"><h2>书写参数</h2><button class="link end" id="reset">恢复默认</button></div>
+<div id="sliders"></div><button id="shuffle">↻　换一版笔迹</button></div></aside>
+</main>
+<script>
+'use strict';
+const [initial,data] = /*DATA*/;
+const $ = id => document.getElementById(id);
+const src = $('text'), sheet = $('sheet'), W=1120, H=1584;
+const defaults = {size:41, gap:5, line:66, weight:1, tilt:0, jitter:45, paper:'line', color:'#22282c'};
+const ranges = [
+  ['size','字号',24,58,''],['weight','笔画加粗',0,5,''],
+  ['gap','字距',0,18,''],['line','行距',44,100,''],
+  ['tilt','倾斜',-12,12,'°'],['jitter','自然变化',0,100,'%']
+];
+let cfg={...defaults}, seed=1, picks={}, page=0, zoom=1, pages=[], missing, ready=false;
+let hash=0;
+for(const c of JSON.stringify([initial,data])) hash=(Math.imul(hash,31)+c.charCodeAt(0))|0;
+const key='inkweave-editor-'+hash;
+src.value=initial;
+try {
+  const draft=JSON.parse(localStorage.getItem(key));
+  if(draft && typeof draft.text==='string'){
+    src.value=draft.text;
+    cfg={...defaults,...draft.cfg}; seed=draft.seed; picks=draft.picks;
+    $('saved').textContent='已恢复本机草稿';
+  }
+} catch {}
+function save(){
+  try {
+    localStorage.setItem(key, JSON.stringify({text:src.value,cfg,seed,picks}));
+    $('saved').textContent='草稿已存于本机';
+  } catch { $('saved').textContent='无法自动保存，请保存原文'; }
+}
+for (const [id,name,min,max,unit] of ranges) {
+  const label=document.createElement('label');
+  label.innerHTML=name+'<output></output><input type="range" id="'+id+'" min="'+min+'" max="'+max+'">';
+  $('sliders').append(label);
+  $(id).oninput=()=>{cfg[id]=+$(id).value; update()};
+}
+for(const [name,color] of Object.entries({'黑墨':'#22282c','蓝黑':'#193d77','松绿':'#14584c','朱红':'#a3362c'})){
+  const b=document.createElement('button');
+  b.title=name; b.setAttribute('aria-label',name); b.style.background=color;
+  b.dataset.color=color;
+  b.onclick=()=>{cfg.color=color;update()};
+  $('colors').append(b);
+}
+for(const b of $('papers').children) b.onclick=()=>{cfg.paper=b.dataset.paper;update()};
+function controls(){
+  for(const [id,name,min,max,unit] of ranges){
+    if(id==='line') $(id).min=Math.max(min,cfg.size+6);
+    $(id).value=cfg[id];
+    $(id).previousElementSibling.textContent=cfg[id]+unit;
+  }
+  for(const b of document.querySelectorAll('.tools button')){
+    b.setAttribute('aria-pressed',b.dataset.color ? b.dataset.color===cfg.color : b.dataset.paper===cfg.paper);
+  }
+}
+const glyphs=new Map(), loading=[];
+for(const [c,files] of Object.entries(data)) glyphs.set(c,files.map(base64=>{
+  const im=new Image(); im.src='data:image/png;base64,'+base64;
+  loading.push(im.decode()); return im;
+}));
+$('library').textContent=glyphs.size+' 字 · '+loading.length+' 字样';
+function noise(i,k){
+  let n=Math.imul(i+1,1597334677)^Math.imul(k+1,3812015801)^Math.imul(seed,1013904223);
+  n=Math.imul(n^(n>>>16),0x7feb352d);
+  n=Math.imul(n^(n>>>15),0x846ca68b);
+  return ((n^(n>>>16))>>>0)/2147483648-1;
+}
+function layout(){
+  const chars=Array.from(src.value), counts=new Map();
+  const {size,gap,jitter}=cfg, j=jitter/100;
+  const pitch=Math.max(cfg.line,size+6);
+  $('line').previousElementSibling.textContent=pitch;
+  let x=75,y=64+pitch,total=0,hits=0,drift=0;
+  pages=[[]]; missing=new Set();
+  function newline(){x=75;y+=pitch;drift=0}
+  chars.forEach((c,i)=>{
+    if(c==='\n'){newline();return}
+    const narrow=/^[\x00-\x7F]$/.test(c);
+    const advance=size*(c==='\t'?2:/[il!.,:;'|]/.test(c) ? .33 : narrow ? .58 : 1)+gap+j*noise(i,1)*size*.07;
+    if(x+advance>W-68) newline();
+    if(!c.trim()){x+=advance;return}
+    while(y>H-60){pages.push([]);y-=Math.floor((H-124)/pitch)*pitch}
+    total++;
+    const list=glyphs.get(c), occurrence=counts.get(c)||0;
+    counts.set(c,occurrence+1);
+    if(list) hits++; else missing.add(c);
+    const choice=list ? (occurrence+seed-1+(picks[i]||0))%list.length : 0;
+    drift=.76*drift+.24*noise(i,2);
+    const a=i+(picks[i]||0)*65537;
+    const scale=size*(1+j*.08*noise(a,3));
+    const rotation=(cfg.tilt+j*(noise(a,4)*4+drift*5))*Math.PI/180;
+    pages.at(-1).push({i,c,choice,scale,rotation,advance,x:x+advance/2,
+      y:y-size*.56+j*size*(drift*.18+noise(a,5)*.045)});
+    x+=advance;
+  });
+  $('count').textContent=total+' 字 · '+pages.length+' 页';
+  $('coverage').textContent=total ? '手写覆盖 '+hits+' / '+total+' 字' : '等待输入';
+  $('missing').textContent=missing.size ? '系统字体补位（'+missing.size+' 种） '+[...missing].join(' ') : '';
+  $('pdf').disabled=$('png').disabled=!ready || !total;
+  page=Math.min(page,pages.length-1);
+}
+function paint(canvas,index){
+  canvas.width=W*1.5;canvas.height=H*1.5;
+  const ctx=canvas.getContext('2d');
+  ctx.scale(1.5,1.5);
+  ctx.fillStyle='#fffdf6';ctx.fillRect(0,0,W,H);
+  const pitch=Math.max(cfg.line,cfg.size+6);
+  ctx.strokeStyle='#d2dbd9';ctx.lineWidth=1.2;ctx.beginPath();
+  if(cfg.paper!=='blank'){
+    for(let y=64;y<=H-60;y+=pitch){ctx.moveTo(53,y);ctx.lineTo(W-53,y)}
+    if(cfg.paper==='grid'){
+      for(let x=53;x<=W-53;x+=pitch){ctx.moveTo(x,64);ctx.lineTo(x,64+Math.floor((H-124)/pitch)*pitch)}
+    }
+    ctx.stroke();
+  }
+  const layer=document.createElement('canvas');
+  layer.width=canvas.width;layer.height=canvas.height;
+  const ink=layer.getContext('2d');ink.scale(1.5,1.5);
+  ink.textAlign='center';ink.textBaseline='middle';
+  for(const b of pages[index]){
+    const im=glyphs.get(b.c)?.[b.choice];
+    ink.save();ink.translate(b.x,b.y);ink.rotate(b.rotation);
+    if(im){
+      const factor=Math.min(b.scale/92,(b.advance+1)/Math.max(1,im.width-18));
+      const w=im.width*factor,h=im.height*factor;
+      ink.drawImage(im,-w/2,-h/2,w,h);
+      if(cfg.weight){
+        const shift=cfg.weight*b.scale*.006;
+        for(const d of [-shift,shift]){
+          ink.drawImage(im,-w/2+d,-h/2,w,h);
+          ink.drawImage(im,-w/2,-h/2+d,w,h);
+        }
+      }
+    }else{
+      ink.font=b.scale+'px KaiTi, STKaiti, serif';
+      ink.fillText(b.c,0,0,b.advance);
+    }
+    ink.restore();
+  }
+  ink.globalCompositeOperation='source-in';ink.fillStyle=cfg.color;ink.fillRect(0,0,W,H);
+  ctx.drawImage(layer,0,0,W,H);
+}
+function resize(){
+  const area=$('desk'), css=getComputedStyle(area);
+  const width=area.clientWidth-parseFloat(css.paddingLeft)-parseFloat(css.paddingRight);
+  sheet.style.width=Math.max(1,width*zoom)+'px';
+  $('zoom').textContent=Math.round(zoom*100)+'%';
+}
+function draw(){
+  $('prev').disabled=page===0;$('next').disabled=page===pages.length-1;
+  $('page').textContent=(page+1)+' / '+pages.length;
+  if(ready) paint(sheet,page);
+  resize();
+}
+function update(){
+  controls();layout();draw();save();
+  $('message').textContent='点击纸上的字，切换写法';
+}
+function turn(delta){page+=delta;draw();$('desk').scrollTop=0}
+$('prev').onclick=()=>turn(-1);$('next').onclick=()=>turn(1);
+$('plus').onclick=()=>{zoom=Math.min(2.5,zoom+.15);resize()};
+$('minus').onclick=()=>{zoom=Math.max(.4,zoom-.15);resize()};
+$('fit').onclick=()=>{zoom=1;resize()};
+new ResizeObserver(resize).observe($('desk'));
+$('reset').onclick=()=>{cfg={...defaults};update()};
+$('shuffle').onclick=()=>{seed++;picks={};update()};
+let last=Array.from(src.value);
+src.oninput=()=>{
+  const chars=Array.from(src.value);
+  let first=0,end=0;
+  while(first<chars.length && chars[first]===last[first])first++;
+  while(end<Math.min(last.length,chars.length)-first && chars.at(-end-1)===last.at(-end-1))end++;
+  const next={};
+  for(const [k,v] of Object.entries(picks)){
+    if(+k<first)next[k]=v;
+    else if(+k>=last.length-end)next[+k+chars.length-last.length]=v;
+  }
+  last=chars;picks=next;update();
+  const cursor=Array.from(src.value.slice(0,src.selectionStart)).length;
+  let p=pages.findIndex(row=>row.some(b=>b.i>=cursor-1));
+  if(p<0)p=pages.length-1;
+  if(p!==page)turn(p-page);
+};
+sheet.onclick=e=>{
+  const r=sheet.getBoundingClientRect(),x=(e.clientX-r.left)*W/r.width,y=(e.clientY-r.top)*H/r.height;
+  const b=pages[page].find(b=>Math.abs(b.x-x)<=b.advance/2 && Math.abs(b.y-y)<=cfg.size*.6);
+  if(!b)return;
+  const n=glyphs.get(b.c)?.length;
+  if(!n){$('message').textContent='「'+b.c+'」缺少笔迹，当前使用系统字体';return}
+  picks[b.i]=(picks[b.i]||0)+1;update();
+  $('message').textContent='「'+b.c+'」'+(n===1?'仅有一份字样，已重新排版':'写法 '+((b.choice+1)%n+1)+' / '+n);
+};
+$('import').onclick=()=>$('file').click();
+$('file').onchange=async e=>{
+  const file=e.target.files[0];if(!file)return;
+  e.target.value='';
+  if(src.value && !confirm('用导入的文本替换当前原文？'))return;
+  src.value=await file.text();src.setSelectionRange(0,0);picks={};src.oninput();turn(-page);
+};
+function download(blob,name){
+  const a=document.createElement('a');a.download=name;a.href=URL.createObjectURL(blob);
+  a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);
+}
+$('txt').onclick=()=>download(new Blob([src.value],{type:'text/plain;charset=utf-8'}),'note.txt');
+function allowExport(){return !missing.size || confirm(missing.size+' 种字符将用系统字体补位，继续导出？')}
+$('png').onclick=()=>{
+  if(allowExport()){
+    const name='note-'+(page+1)+'.png';
+    sheet.toBlob(blob=>download(blob,name));
+  }
+};
+// Embed the rendered pages directly, keeping fonts and source metadata out of the PDF.
+function makePDF(){
+  const chunks=[], offsets=[0], encoder=new TextEncoder();
+  let size=0;
+  function put(value){
+    const bytes=typeof value==='string'?encoder.encode(value):value;
+    chunks.push(bytes);size+=bytes.length;
+  }
+  function obj(id,body){
+    offsets[id]=size;put(id+' 0 obj\n'+body+'\nendobj\n');
+  }
+  put('%PDF-1.4\n%âãÏÓ\n');
+  obj(1,'<< /Type /Catalog /Pages 2 0 R >>');
+  obj(2,'<< /Type /Pages /Count '+pages.length+' /Kids ['+pages.map((_,i)=>(3+i*3)+' 0 R').join(' ')+'] >>');
+  const temp=document.createElement('canvas');
+  for(let i=0;i<pages.length;i++){
+    const id=3+i*3;
+    paint(temp,i);
+    const bytes=Uint8Array.from(atob(temp.toDataURL('image/jpeg',.96).split(',')[1]),c=>c.charCodeAt(0));
+    obj(id,'<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /XObject << /Ink '+(id+2)+' 0 R >> >> /Contents '+(id+1)+' 0 R >>');
+    const ops='q 595 0 0 842 0 0 cm /Ink Do Q';
+    obj(id+1,'<< /Length '+ops.length+' >>\nstream\n'+ops+'\nendstream');
+    offsets[id+2]=size;
+    put((id+2)+' 0 obj\n<< /Type /XObject /Subtype /Image /Width '+temp.width+' /Height '+temp.height+
+      ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length '+bytes.length+' >>\nstream\n');
+    put(bytes);put('\nendstream\nendobj\n');
+  }
+  const start=size;
+  put('xref\n0 '+offsets.length+'\n0000000000 65535 f \n');
+  for(const offset of offsets.slice(1))put(String(offset).padStart(10,'0')+' 00000 n \n');
+  put('trailer\n<< /Size '+offsets.length+' /Root 1 0 R >>\nstartxref\n'+start+'\n%%EOF\n');
+  return new Blob(chunks,{type:'application/pdf'});
+}
+$('pdf').onclick=()=>{if(allowExport())download(makePDF(),'note.pdf')};
+controls();layout();draw();
+Promise.all(loading).then(()=>{ready=true;layout();draw()}).catch(()=>{
+  $('message').textContent='笔迹加载失败，请检查字库后重建编辑器。';
+});
+</script></html>
